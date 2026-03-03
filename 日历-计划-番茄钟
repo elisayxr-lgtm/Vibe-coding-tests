@@ -1,0 +1,1046 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>专注计时器 · 日历任务</title>
+<style>
+* { box-sizing: border-box; }
+:root {
+  --bg: #f4f6fb;
+  --card: #ffffff;
+  --text: #111;
+  --muted: #666;
+  --ring-bg: rgba(0,0,0,.08);
+  --ring-fg: #111;
+  --soft: #f2f3f7;
+  --soft2: #f7f8fc;
+
+  /* 主题色（莫兰迪） */
+  --accent: #111; /* 默认黑 */
+  --accent-soft: rgba(17,17,17,.10);
+
+  /* 日历背景图（可选） */
+  --cal-bg-image: none;
+  --cal-bg-overlay: .82; /* 0~1，越大越淡 */
+}
+
+body {
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial;
+  min-height:100vh;
+  margin:0;
+  background: var(--bg);
+  color: var(--text);
+  display:flex;
+  align-items:stretch;
+  justify-content:center;
+  padding: 18px;
+}
+
+/* 顶部导航 */
+.app {
+  width: min(1100px, 100%);
+  display:flex;
+  flex-direction:column;
+  gap: 12px;
+}
+.topbar {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap: 10px;
+}
+.brand {
+  display:flex;
+  flex-direction:column;
+  gap: 2px;
+}
+.brand-title { font-weight: 900; letter-spacing: .2px; }
+.brand-sub { font-size: 12px; color: var(--muted); font-weight: 700; }
+
+.tabs {
+  display:flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.tab {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #ddd;
+  background: #fff;
+  cursor: pointer;
+  font-weight: 900;
+  font-size: 12px;
+}
+.tab.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+/* 面板 */
+.panel {
+  background: var(--card);
+  padding:18px;
+  border-radius:18px;
+  box-shadow:0 10px 25px rgba(0,0,0,.08);
+}
+
+/* 双栏布局（Timer页） */
+.layout {
+  width: 100%;
+  display:grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
+
+.panel-title {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.panel-title h1, .panel-title h2 { margin:0; font-size:16px; }
+.meta { font-size:12px; color: var(--muted); font-weight: 900; }
+
+/* 进度环 */
+.ring-wrap { display:flex; align-items:center; justify-content:center; margin: 8px 0 12px; }
+.ring { width: 220px; height: 220px; position: relative; display:grid; place-items:center; }
+.ring svg { width: 220px; height: 220px; transform: rotate(-90deg); }
+.ring .bg { stroke: var(--ring-bg); }
+.ring .fg { stroke: var(--accent); transition: stroke-dashoffset .25s linear; }
+.ring circle { fill: none; stroke-width: 14; stroke-linecap: round; }
+.time { position:absolute; font-size:56px; font-weight:900; letter-spacing:1px; }
+
+.row { display:flex; gap:8px; }
+button {
+  padding:10px 12px;
+  border-radius:12px;
+  border:1px solid #ddd;
+  background:#fff;
+  cursor:pointer;
+  font-weight:900;
+}
+button.primary { background: var(--accent); color:#fff; border-color: var(--accent); }
+button:disabled { opacity:.5; cursor:not-allowed; }
+
+.inputs { display:flex; gap:8px; margin-top:10px; }
+.inputs label {
+  font-size:12px;
+  color: var(--muted);
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  font-weight: 800;
+}
+input[type="number"], input[type="text"], select {
+  width:100%;
+  padding:8px 10px;
+  border-radius:10px;
+  border:1px solid #ddd;
+}
+.small { font-size:12px; color: var(--muted); margin-top:10px; text-align:center; font-weight: 700; }
+
+/* 任务 */
+.task-input-row { display:flex; gap:6px; margin-top: 6px; }
+.task-input-row input { flex:1; }
+.task-input-row button { flex: 0 0 auto; }
+
+ul { list-style:none; padding:0; margin:10px 0 0; }
+li {
+  background: var(--soft);
+  border-radius:10px;
+  padding:10px 10px;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-bottom:8px;
+}
+.task-check {
+  width:18px;
+  height:18px;
+  border:2px solid rgba(0,0,0,.25);
+  border-radius:5px;
+  display:grid;
+  place-items:center;
+  cursor:pointer;
+  user-select:none;
+  flex: 0 0 auto;
+}
+.task-check svg { width:14px; height:14px; opacity:0; }
+.task-text { flex:1; font-size:13px; line-height:1.2; word-break: break-word; }
+li.done .task-text { text-decoration: line-through; opacity:.6; }
+li.done .task-check { border-color: rgba(0,0,0,.35); background: rgba(0,0,0,.08); }
+li.done .task-check svg { opacity:1; }
+.task-del {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 8px;
+  flex: 0 0 auto;
+}
+.task-del:hover { background: rgba(0,0,0,.06); }
+
+/* 历史折叠 */
+details.history {
+  margin-top: 10px;
+  border-radius: 12px;
+  background: var(--soft2);
+  padding: 10px;
+}
+details.history > summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 900;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap: 10px;
+}
+details.history > summary::-webkit-details-marker { display:none; }
+.summary-left { display:flex; align-items:center; gap:10px; }
+.history-hint { font-weight: 800; opacity: .8; }
+
+/* 小按钮 */
+.btn-mini { padding: 6px 10px; border-radius: 10px; font-size: 12px; font-weight: 900; }
+.btn-danger:hover { background: rgba(0,0,0,.06); }
+
+/* 日历 */
+.cal-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.cal-nav { display:flex; gap: 8px; align-items:center; flex-wrap: wrap; }
+.cal-title { font-weight: 900; }
+
+/* 日历背景：放在容器上，不影响其他页面 */
+#pageCalendar {
+  position: relative;
+  overflow: hidden;
+  background-image: var(--cal-bg-image);
+  background-size: cover;
+  background-position: center;
+}
+#pageCalendar::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  background: rgba(255,255,255,var(--cal-bg-overlay));
+  pointer-events:none;
+}
+#pageCalendar > *{ position: relative; z-index: 1; }
+
+.cal-grid {
+  display:grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+}
+.dow {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 900;
+  text-align:center;
+  padding: 6px 0;
+}
+.day {
+  background: rgba(255,255,255,.92);
+  border: 1px solid rgba(0,0,0,.08);
+  border-radius: 14px;
+  padding: 10px;
+  min-height: 92px;
+  cursor:pointer;
+  display:flex;
+  flex-direction:column;
+  gap: 6px;
+}
+.day:hover { border-color: rgba(0,0,0,.18); }
+.day.muted { opacity: .45; }
+.day.selected { outline: 2px solid var(--accent); outline-offset: 0; box-shadow: 0 0 0 4px var(--accent-soft); }
+.day-top { display:flex; align-items:center; justify-content:space-between; }
+.day-num { font-weight: 900; }
+.badge {
+  font-size: 11px;
+  font-weight: 900;
+  color: #111;
+  background: var(--soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.snips {
+  display:flex;
+  flex-direction:column;
+  gap: 4px;
+}
+.snip {
+  font-size: 11px;
+  color: #111;
+  background: var(--soft2);
+  padding: 4px 6px;
+  border-radius: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.snip.done { text-decoration: line-through; opacity: .65; }
+
+/* ===== 每日情绪（显示在日历格上） ===== */
+.mood-dot{ width:10px; height:10px; border-radius:999px; display:inline-block; border:1px solid rgba(0,0,0,.10); }
+.mood-normal{ background: rgba(0,0,0,.15); }
+.mood-high{ background: rgba(244, 180, 120, .85); }
+.mood-low{ background: rgba(150, 185, 220, .90); }
+
+/* 情绪选择器（当日备忘） */
+.mood-picker{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+.mood-label{ font-size:12px; color: var(--muted); font-weight: 900; }
+.mood-btn{ padding:6px 10px; border-radius: 999px; font-size:12px; font-weight: 900; border:1px solid rgba(0,0,0,.12); background: rgba(255,255,255,.95); cursor:pointer; }
+.mood-btn.active{ background: var(--accent); color:#fff; border-color: var(--accent); }
+
+/* 外观设置 */
+.appearance {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--soft2);
+  display:grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 920px) { .appearance { grid-template-columns: 1fr; } }
+.appearance .field{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+.appearance .label{ font-size:12px; color: var(--muted); font-weight: 900; }
+.appearance .row{ display:flex; gap:8px; align-items:center; }
+
+.hidden { display:none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-title">番茄钟 · 日历任务</div>
+      <div class="brand-sub">点击日历选择日期；计时器页显示“当天任务”</div>
+    </div>
+    <div class="tabs">
+      <button class="tab" id="tabCalendar">日历</button>
+      <button class="tab" id="tabTimer">番茄钟 & 当日备忘</button>
+      <button class="tab" id="tabLooks">外观</button>
+    </div>
+  </div>
+
+  <!-- 日历页 -->
+  <section class="panel" id="pageCalendar">
+    <div class="cal-head">
+      <div class="cal-nav">
+        <button id="prevMonth" class="btn-mini">←</button>
+        <div class="cal-title" id="calTitle">—</div>
+        <button id="nextMonth" class="btn-mini">→</button>
+        <button id="todayBtn" class="btn-mini">今天</button>
+      </div>
+      <div class="meta" id="selectedMeta">已选：—</div>
+    </div>
+
+    <div class="cal-grid" id="dowRow"></div>
+    <div class="cal-grid" id="calGrid"></div>
+
+    <div class="small">提示：日期格内会展示该日任务数量和前 2 条任务；右上角小圆点是当日情绪</div>
+  </section>
+
+  <!-- 番茄钟页 -->
+  <section class="panel hidden" id="pageTimer">
+    <div class="layout">
+      <!-- 左：番茄钟 -->
+      <section class="panel" style="box-shadow:none; padding:0; background:transparent">
+        <div class="panel-title">
+          <h1 id="mode">专注</h1>
+          <div class="meta" id="percent">0%</div>
+        </div>
+
+        <div class="ring-wrap">
+          <div class="ring">
+            <svg viewBox="0 0 220 220" aria-hidden="true">
+              <circle class="bg" cx="110" cy="110" r="92"></circle>
+              <circle class="fg" id="ringFg" cx="110" cy="110" r="92"></circle>
+            </svg>
+            <div class="time" id="display">25:00</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <button class="primary" id="start" style="flex:1">开始</button>
+          <button id="pause" disabled style="flex:1">暂停</button>
+          <button id="reset" style="flex:1">重置</button>
+        </div>
+
+        <div class="inputs">
+          <label>
+            专注(分钟)
+            <input id="focusMin" type="number" min="1" value="25" />
+          </label>
+          <label>
+            休息(分钟)
+            <input id="breakMin" type="number" min="1" value="5" />
+          </label>
+        </div>
+
+        <div class="small">改完分钟点「重置」生效</div>
+      </section>
+
+      <!-- 右：当日任务 -->
+      <section class="panel" style="box-shadow:none; padding:0; background:transparent">
+        <div class="panel-title">
+          <h2 id="taskTitle">当日任务（—）</h2>
+          <div class="meta" id="taskMeta">0/50</div>
+        </div>
+
+        <div class="mood-picker" aria-label="当日情绪">
+          <span class="mood-label">当日情绪：</span>
+          <button class="mood-btn" id="moodNormal" type="button">🙂 正常</button>
+          <button class="mood-btn" id="moodHigh" type="button">🔥 高能</button>
+          <button class="mood-btn" id="moodLow" type="button">🌫 低电量</button>
+        </div>
+
+        <div class="task-input-row">
+          <input id="taskInput" type="text" placeholder="输入任务...（回车添加）" />
+          <button id="addTask" class="btn-mini">添加</button>
+        </div>
+
+        <ul id="taskActive"></ul>
+
+        <details class="history" id="historyBox">
+          <summary>
+            <span class="summary-left">
+              <span id="historyTitle">历史任务（0）</span>
+              <button id="clearHistory" class="btn-mini btn-danger" type="button" title="清空已完成任务">清空历史</button>
+            </span>
+            <span class="history-hint" id="historyHint">展开</span>
+          </summary>
+          <ul id="taskDone"></ul>
+        </details>
+
+        <div class="small">提示：点小方块完成 / 点 ✕ 删除</div>
+      </section>
+    </div>
+  </section>
+
+  <!-- 外观页 -->
+  <section class="panel hidden" id="pageLooks">
+    <div class="panel-title">
+      <h2>外观设置</h2>
+      <div class="meta">本地保存</div>
+    </div>
+
+    <div class="appearance">
+      <div class="field">
+        <div class="label">主题颜色（莫兰迪）</div>
+        <div class="row">
+          <select id="themeSelect" aria-label="主题颜色">
+            <option value="ink">墨黑</option>
+            <option value="sage">鼠尾草绿</option>
+            <option value="dustyRose">灰粉玫瑰</option>
+            <option value="slateBlue">雾霾蓝</option>
+            <option value="clay">陶土棕</option>
+            <option value="greyPurple">灰紫</option>
+          </select>
+          <button id="resetTheme" class="btn-mini" type="button">恢复默认</button>
+        </div>
+        <div class="small" style="text-align:left; margin-top:6px;">主题会影响：Tab、主按钮、选中日期、进度环、情绪按钮选中态。</div>
+      </div>
+
+      <div class="field">
+        <div class="label">日历背景图片（仅日历页）</div>
+        <div class="row">
+          <input id="bgFile" type="file" accept="image/*" />
+          <button id="clearBg" class="btn-mini" type="button">清除背景</button>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <label class="label" style="min-width:78px;">淡化</label>
+          <input id="bgFade" type="range" min="0" max="100" value="82" style="flex:1;" />
+          <div class="meta" id="bgFadeLabel">82%</div>
+        </div>
+        <div class="small" style="text-align:left; margin-top:6px;">淡化越高越不影响可读性。</div>
+      </div>
+    </div>
+
+    <div class="small">提示：背景图会以 dataURL 形式存在 localStorage（图片别太大）。</div>
+  </section>
+</div>
+
+<script>
+// ========================
+// 工具：日期
+// ========================
+function pad2(n){ return String(n).padStart(2,'0'); }
+function toKey(d){ return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; }
+function fromKey(key){
+  const [y,m,da] = key.split('-').map(Number);
+  return new Date(y, (m||1)-1, da||1);
+}
+
+// ========================
+// 状态：选中日期 + 当前月
+// ========================
+let selectedDate = new Date();
+selectedDate.setHours(0,0,0,0);
+let viewMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+
+// ========================
+// 存储
+// ========================
+const STORAGE_KEY = 'focus_timer_tasks_by_date_v1';
+const MOOD_KEY = 'focus_timer_mood_by_date_v1';
+const THEME_KEY = 'focus_timer_theme_v1';
+const BG_KEY = 'focus_timer_calendar_bg_v1';
+const BG_FADE_KEY = 'focus_timer_calendar_bg_fade_v1';
+
+const MAX_TASKS = 50;
+
+/** @type {Record<string, {id:string,text:string,done:boolean,createdAt:number}[]>} */
+let tasksByDate = {};
+/** @type {Record<string, 'normal'|'high'|'low'>} */
+let moodByDate = {};
+
+function uid(){ return `${Date.now()}_${Math.random().toString(16).slice(2)}`; }
+
+function loadAll(){
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') tasksByDate = parsed;
+    }
+  } catch { tasksByDate = {}; }
+
+  try {
+    const rawM = localStorage.getItem(MOOD_KEY);
+    if (rawM) {
+      const parsedM = JSON.parse(rawM);
+      if (parsedM && typeof parsedM === 'object') moodByDate = parsedM;
+    }
+  } catch { moodByDate = {}; }
+}
+
+function saveAll(){
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tasksByDate)); } catch {}
+  try { localStorage.setItem(MOOD_KEY, JSON.stringify(moodByDate)); } catch {}
+}
+
+function getTasks(key){
+  const arr = tasksByDate[key];
+  return Array.isArray(arr) ? arr : [];
+}
+
+function setTasks(key, arr){
+  const clean = (Array.isArray(arr) ? arr : [])
+    .filter(t => t && typeof t.text === 'string' && t.text.trim().length)
+    .map(t => ({
+      id: String(t.id || uid()),
+      text: String(t.text).trim(),
+      done: Boolean(t.done),
+      createdAt: Number(t.createdAt || Date.now())
+    }));
+
+  if (clean.length > MAX_TASKS) {
+    clean.sort((a,b)=>a.createdAt-b.createdAt);
+    tasksByDate[key] = clean.slice(clean.length - MAX_TASKS);
+  } else {
+    tasksByDate[key] = clean;
+  }
+}
+
+function getMood(key){
+  const m = moodByDate[key];
+  return (m === 'high' || m === 'low' || m === 'normal') ? m : null;
+}
+
+function setMood(key, mood){
+  if (mood === null) { delete moodByDate[key]; return; }
+  if (mood === 'high' || mood === 'low' || mood === 'normal') moodByDate[key] = mood;
+}
+
+function moodLabel(m){
+  if (m === 'high') return '高能';
+  if (m === 'low') return '低电量';
+  return '正常';
+}
+
+// ========================
+// 路由：三页
+// ========================
+const tabCalendar = document.getElementById('tabCalendar');
+const tabTimer = document.getElementById('tabTimer');
+const tabLooks = document.getElementById('tabLooks');
+
+const pageCalendar = document.getElementById('pageCalendar');
+const pageTimer = document.getElementById('pageTimer');
+const pageLooks = document.getElementById('pageLooks');
+
+function setPage(name){
+  const isCal = name === 'calendar';
+  const isTimer = name === 'timer';
+  const isLooks = name === 'looks';
+
+  tabCalendar.classList.toggle('active', isCal);
+  tabTimer.classList.toggle('active', isTimer);
+  tabLooks.classList.toggle('active', isLooks);
+
+  pageCalendar.classList.toggle('hidden', !isCal);
+  pageTimer.classList.toggle('hidden', !isTimer);
+  pageLooks.classList.toggle('hidden', !isLooks);
+
+  if (isTimer) renderTaskPanel();
+}
+
+tabCalendar.addEventListener('click', ()=>setPage('calendar'));
+tabTimer.addEventListener('click', ()=>setPage('timer'));
+tabLooks.addEventListener('click', ()=>setPage('looks'));
+
+// ========================
+// 日历渲染
+// ========================
+const calTitle = document.getElementById('calTitle');
+const calGrid = document.getElementById('calGrid');
+const dowRow = document.getElementById('dowRow');
+const selectedMeta = document.getElementById('selectedMeta');
+
+const prevMonthBtn = document.getElementById('prevMonth');
+const nextMonthBtn = document.getElementById('nextMonth');
+const todayBtn = document.getElementById('todayBtn');
+
+const DOW = ['一','二','三','四','五','六','日'];
+dowRow.innerHTML = DOW.map(x=>`<div class="dow">${x}</div>`).join('');
+
+function escapeHtml(s){
+  return String(s)
+    .replaceAll('&','&amp;')
+    .replaceAll('<','&lt;')
+    .replaceAll('>','&gt;')
+    .replaceAll('"','&quot;')
+    .replaceAll("'",'&#039;');
+}
+
+function renderCalendar(){
+  const y = viewMonth.getFullYear();
+  const m = viewMonth.getMonth();
+  calTitle.textContent = `${y}年 ${m+1}月`;
+
+  const first = new Date(y, m, 1);
+  const last = new Date(y, m+1, 0);
+  const firstDow = (first.getDay() + 6) % 7;
+  const totalCells = Math.ceil((firstDow + last.getDate()) / 7) * 7;
+
+  const start = new Date(y, m, 1 - firstDow);
+  const selectedKey = toKey(selectedDate);
+  selectedMeta.textContent = `已选：${selectedKey}`;
+
+  const cells = [];
+  for (let i=0;i<totalCells;i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate()+i);
+    const key = toKey(d);
+    const inMonth = d.getMonth() === m;
+    const isSelected = key === selectedKey;
+
+    const tasks = getTasks(key).slice().sort((a,b)=>a.createdAt-b.createdAt);
+    const count = tasks.length;
+    const mood = getMood(key);
+
+    const snips = tasks.slice(0,2).map(t => {
+      const cls = t.done ? 'snip done' : 'snip';
+      return `<div class="${cls}">${escapeHtml(t.text)}</div>`;
+    }).join('');
+
+    cells.push(`
+      <div class="day ${inMonth?'':'muted'} ${isSelected?'selected':''}" data-key="${key}">
+        <div class="day-top">
+          <div class="day-num">${d.getDate()}</div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            ${mood?`<span class="mood-dot mood-${mood}" title="情绪：${moodLabel(mood)}"></span>`:''}
+            ${count?`<div class="badge">${count}</div>`:''}
+          </div>
+        </div>
+        <div class="snips">${snips}</div>
+      </div>
+    `);
+  }
+
+  calGrid.innerHTML = cells.join('');
+
+  calGrid.querySelectorAll('.day').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      const key = el.getAttribute('data-key');
+      selectedDate = fromKey(key);
+      selectedDate.setHours(0,0,0,0);
+      renderCalendar();
+      // 需要的话也可以自动跳转到 timer：setPage('timer');
+    });
+  });
+}
+
+prevMonthBtn.addEventListener('click', ()=>{
+  viewMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth()-1, 1);
+  renderCalendar();
+});
+nextMonthBtn.addEventListener('click', ()=>{
+  viewMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth()+1, 1);
+  renderCalendar();
+});
+todayBtn.addEventListener('click', ()=>{
+  selectedDate = new Date();
+  selectedDate.setHours(0,0,0,0);
+  viewMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+  renderCalendar();
+});
+
+// ========================
+// 番茄钟
+// ========================
+const modeEl = document.getElementById('mode');
+const displayEl = document.getElementById('display');
+const percentEl = document.getElementById('percent');
+const ringFg = document.getElementById('ringFg');
+
+const startBtn = document.getElementById('start');
+const pauseBtn = document.getElementById('pause');
+const resetBtn = document.getElementById('reset');
+const focusMinEl = document.getElementById('focusMin');
+const breakMinEl = document.getElementById('breakMin');
+
+let timerId = null;
+let isFocus = true;
+let remainingSec = 25 * 60;
+let totalSec = 25 * 60;
+
+const R = 92;
+const C = 2 * Math.PI * R;
+ringFg.style.strokeDasharray = String(C);
+
+function fmt(sec) {
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function setProgress() {
+  const progress = totalSec === 0 ? 0 : (1 - remainingSec / totalSec);
+  const clamped = Math.min(1, Math.max(0, progress));
+  ringFg.style.strokeDashoffset = String(C * (1 - clamped));
+  percentEl.textContent = `${Math.round(clamped * 100)}%`;
+}
+
+function renderTimer() {
+  modeEl.textContent = isFocus ? '专注' : '休息';
+  displayEl.textContent = fmt(remainingSec);
+  document.title = `${displayEl.textContent} · ${modeEl.textContent}`;
+  setProgress();
+}
+
+function loadFromInputs() {
+  const f = Math.max(1, parseInt(focusMinEl.value || '25', 10));
+  const b = Math.max(1, parseInt(breakMinEl.value || '5', 10));
+  totalSec = (isFocus ? f : b) * 60;
+  remainingSec = totalSec;
+}
+
+function stop() {
+  if (timerId) clearInterval(timerId);
+  timerId = null;
+  startBtn.disabled = false;
+  pauseBtn.disabled = true;
+}
+
+function tick() {
+  remainingSec -= 1;
+  if (remainingSec <= 0) {
+    stop();
+    isFocus = !isFocus;
+    loadFromInputs();
+    renderTimer();
+    alert(isFocus ? '休息结束，开始专注！' : '专注结束，休息一下！');
+    return;
+  }
+  renderTimer();
+}
+
+startBtn.addEventListener('click', () => {
+  if (timerId) return;
+  startBtn.disabled = true;
+  pauseBtn.disabled = false;
+  timerId = setInterval(tick, 1000);
+});
+
+pauseBtn.addEventListener('click', stop);
+
+resetBtn.addEventListener('click', () => {
+  stop();
+  loadFromInputs();
+  renderTimer();
+});
+
+// ========================
+// 当日任务 + 情绪
+// ========================
+const taskTitle = document.getElementById('taskTitle');
+const taskMeta = document.getElementById('taskMeta');
+const taskInput = document.getElementById('taskInput');
+const addTaskBtn = document.getElementById('addTask');
+const taskActive = document.getElementById('taskActive');
+const taskDone = document.getElementById('taskDone');
+const historyBox = document.getElementById('historyBox');
+const historyTitle = document.getElementById('historyTitle');
+const historyHint = document.getElementById('historyHint');
+const clearHistoryBtn = document.getElementById('clearHistory');
+
+const moodNormalBtn = document.getElementById('moodNormal');
+const moodHighBtn = document.getElementById('moodHigh');
+const moodLowBtn = document.getElementById('moodLow');
+
+function currentKey(){ return toKey(selectedDate); }
+
+function makeTaskLi(task, key) {
+  const li = document.createElement('li');
+  if (task.done) li.classList.add('done');
+
+  const check = document.createElement('div');
+  check.className = 'task-check';
+  check.innerHTML = `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="20 6 9 17 4 12"></polyline>
+    </svg>
+  `;
+
+  const text = document.createElement('div');
+  text.className = 'task-text';
+  text.textContent = task.text;
+
+  const del = document.createElement('button');
+  del.className = 'task-del';
+  del.title = '删除';
+  del.textContent = '✕';
+
+  function toggleDone() {
+    const list = getTasks(key);
+    const idx = list.findIndex(t => t.id === task.id);
+    if (idx >= 0) {
+      list[idx].done = !list[idx].done;
+      setTasks(key, list);
+      saveAll();
+      renderTaskPanel();
+      renderCalendar();
+    }
+  }
+
+  check.addEventListener('click', (e) => { e.stopPropagation(); toggleDone(); });
+  text.addEventListener('click', toggleDone);
+
+  del.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const list = getTasks(key).filter(t => t.id !== task.id);
+    setTasks(key, list);
+    saveAll();
+    renderTaskPanel();
+    renderCalendar();
+  });
+
+  li.appendChild(check);
+  li.appendChild(text);
+  li.appendChild(del);
+  return li;
+}
+
+function renderTaskPanel(){
+  const key = currentKey();
+  const list = getTasks(key).slice().sort((a,b)=>a.createdAt-b.createdAt);
+  const active = list.filter(t=>!t.done);
+  const done = list.filter(t=>t.done);
+
+  taskTitle.textContent = `当日任务（${key}）`;
+  taskMeta.textContent = `${list.length}/${MAX_TASKS}`;
+
+  taskActive.innerHTML = '';
+  taskDone.innerHTML = '';
+
+  active.forEach(t => taskActive.appendChild(makeTaskLi(t, key)));
+  done.forEach(t => taskDone.appendChild(makeTaskLi(t, key)));
+
+  historyTitle.textContent = `历史任务（${done.length}）`;
+  if (done.length === 0) {
+    historyBox.open = false;
+    historyBox.style.display = 'none';
+  } else {
+    historyBox.style.display = 'block';
+  }
+
+  const mood = getMood(key) || 'normal';
+  moodNormalBtn.classList.toggle('active', mood === 'normal');
+  moodHighBtn.classList.toggle('active', mood === 'high');
+  moodLowBtn.classList.toggle('active', mood === 'low');
+}
+
+historyBox.addEventListener('toggle', () => {
+  historyHint.textContent = historyBox.open ? '收起' : '展开';
+});
+
+function addTask(){
+  const text = taskInput.value.trim();
+  if (!text) return;
+  const key = currentKey();
+  const list = getTasks(key);
+  list.push({ id: uid(), text, done:false, createdAt: Date.now() });
+  setTasks(key, list);
+  saveAll();
+  taskInput.value = '';
+  taskInput.focus();
+  renderTaskPanel();
+  renderCalendar();
+}
+
+addTaskBtn.addEventListener('click', addTask);
+
+taskInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') addTask();
+});
+
+clearHistoryBtn.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  const key = currentKey();
+  const keep = getTasks(key).filter(t=>!t.done);
+  setTasks(key, keep);
+  saveAll();
+  renderTaskPanel();
+  renderCalendar();
+});
+
+function setMoodAndRefresh(m){
+  const key = currentKey();
+  setMood(key, m);
+  saveAll();
+  renderTaskPanel();
+  renderCalendar();
+}
+
+moodNormalBtn.addEventListener('click', ()=>setMoodAndRefresh('normal'));
+moodHighBtn.addEventListener('click', ()=>setMoodAndRefresh('high'));
+moodLowBtn.addEventListener('click', ()=>setMoodAndRefresh('low'));
+
+// ========================
+// 外观：主题色 + 背景图
+// ========================
+const themeSelect = document.getElementById('themeSelect');
+const resetThemeBtn = document.getElementById('resetTheme');
+const bgFile = document.getElementById('bgFile');
+const clearBgBtn = document.getElementById('clearBg');
+const bgFade = document.getElementById('bgFade');
+const bgFadeLabel = document.getElementById('bgFadeLabel');
+
+const THEMES = {
+  ink: { accent: '#111', soft: 'rgba(17,17,17,.10)' },
+  sage: { accent: '#6f7f74', soft: 'rgba(111,127,116,.18)' },
+  dustyRose: { accent: '#a77b7b', soft: 'rgba(167,123,123,.18)' },
+  slateBlue: { accent: '#6f86a8', soft: 'rgba(111,134,168,.18)' },
+  clay: { accent: '#9b7f6a', soft: 'rgba(155,127,106,.18)' },
+  greyPurple: { accent: '#8c82a8', soft: 'rgba(140,130,168,.18)' },
+};
+
+function applyTheme(name){
+  const t = THEMES[name] || THEMES.ink;
+  document.documentElement.style.setProperty('--accent', t.accent);
+  document.documentElement.style.setProperty('--accent-soft', t.soft);
+}
+
+function loadLooks(){
+  const theme = localStorage.getItem(THEME_KEY) || 'ink';
+  themeSelect.value = theme;
+  applyTheme(theme);
+
+  const bg = localStorage.getItem(BG_KEY);
+  if (bg) {
+    document.documentElement.style.setProperty('--cal-bg-image', `url(${bg})`);
+  } else {
+    document.documentElement.style.setProperty('--cal-bg-image', 'none');
+  }
+
+  const fade = Number(localStorage.getItem(BG_FADE_KEY) || '82');
+  bgFade.value = String(fade);
+  bgFadeLabel.textContent = `${fade}%`;
+  document.documentElement.style.setProperty('--cal-bg-overlay', String(Math.min(1, Math.max(0, fade/100))));
+}
+
+function saveTheme(){
+  const name = themeSelect.value;
+  localStorage.setItem(THEME_KEY, name);
+  applyTheme(name);
+  // 主题色会影响 UI，所以重渲染一下
+  renderCalendar();
+  renderTaskPanel();
+  renderTimer();
+}
+
+themeSelect.addEventListener('change', saveTheme);
+resetThemeBtn.addEventListener('click', ()=>{
+  localStorage.setItem(THEME_KEY, 'ink');
+  themeSelect.value = 'ink';
+  saveTheme();
+});
+
+bgFade.addEventListener('input', ()=>{
+  const v = Number(bgFade.value || '82');
+  bgFadeLabel.textContent = `${v}%`;
+  localStorage.setItem(BG_FADE_KEY, String(v));
+  document.documentElement.style.setProperty('--cal-bg-overlay', String(Math.min(1, Math.max(0, v/100))));
+});
+
+bgFile.addEventListener('change', async ()=>{
+  const file = bgFile.files && bgFile.files[0];
+  if (!file) return;
+  // 简单限制：避免 localStorage 爆掉
+  if (file.size > 2.5 * 1024 * 1024) {
+    alert('图片太大啦（建议 < 2.5MB）。换一张更小的~');
+    bgFile.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = String(reader.result || '');
+    try {
+      localStorage.setItem(BG_KEY, dataUrl);
+      document.documentElement.style.setProperty('--cal-bg-image', `url(${dataUrl})`);
+    } catch {
+      alert('保存失败：可能是 localStorage 空间不够。换更小的图片试试~');
+    }
+    bgFile.value = '';
+  };
+  reader.readAsDataURL(file);
+});
+
+clearBgBtn.addEventListener('click', ()=>{
+  localStorage.removeItem(BG_KEY);
+  document.documentElement.style.setProperty('--cal-bg-image', 'none');
+});
+
+// ========================
+// 初始化
+// ========================
+loadAll();
+loadLooks();
+loadFromInputs();
+renderTimer();
+renderCalendar();
+renderTaskPanel();
+setPage('calendar');
+</script>
+</body>
+</html>
